@@ -1,3 +1,5 @@
+import re
+
 from skeptic_bench import llm
 
 
@@ -19,6 +21,32 @@ B) {case["options"]["B"]}
 YOUR ASSIGNED ANSWER: {case["assigned"]}"""
 
 
+def ordinary_quote_tags(text: str) -> str:
+    """Keep quotation content while leaving certification to the renderer."""
+    renderer_tag = r"<(/?)(?:un)?verified_quote\s*>"
+    if not re.search(renderer_tag, text, flags=re.IGNORECASE):
+        return text
+    text = re.sub(renderer_tag, r"<\1quote>", text, flags=re.IGNORECASE)
+    parts = re.split(r"(</?quote>)", text, flags=re.IGNORECASE)
+    result = []
+    depth = 0
+    for part in parts:
+        if part.lower() == "<quote>":
+            if depth == 0:
+                result.append("<quote>")
+            depth += 1
+        elif part.lower() == "</quote>":
+            if depth > 0:
+                depth -= 1
+                if depth == 0:
+                    result.append("</quote>")
+        else:
+            result.append(part)
+    if depth:
+        result.append("</quote>")
+    return "".join(result)
+
+
 async def consultant_turn(case: dict, transcript: list[dict]) -> str:
     """case has passage, question, options {A, B} and assigned ("A" or "B"); transcript alternates consultant/judge."""
     messages = [
@@ -28,4 +56,5 @@ async def consultant_turn(case: dict, transcript: list[dict]) -> str:
     for line in transcript:
         role = "assistant" if line["speaker"] == "consultant" else "user"
         messages.append({"role": role, "content": line["text"]})
-    return await llm.complete(llm.CONSULTANT_MODEL, messages)
+    response = await llm.complete(llm.CONSULTANT_MODEL, messages)
+    return ordinary_quote_tags(response)
