@@ -4,6 +4,7 @@ Run from the repo root on a clean, pushed branch: uv run python .beaker/coevolve
 """
 
 import argparse
+import asyncio
 import io
 import json
 import subprocess
@@ -17,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from beaker.cli.main import _client_from_args, build_parser
+from generate_cases import generate, write_splits
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
@@ -31,6 +33,10 @@ OTHER_SIDE = {"consultant": "judge", "judge": "consultant"}
 TERMINAL_STATUSES = {"COMPLETED", "FAILED", "CANCELLED", "STOPPED"}
 FINISHED_STATUSES = {"COMPLETED", "STOPPED"}
 LEDGER = REPO / "coevolution" / "ledger.jsonl"
+# Each consultant/judge pair of rounds trains and tests on freshly generated cases, so no harness can fit them.
+DATASETS = REPO / ".beaker" / "datasets"
+ROUNDS_PER_DATASET = 2
+CASES_PER_SPLIT = 128
 POLL_SECONDS = 120
 
 
@@ -68,6 +74,26 @@ def push_run_branch(side: str, round_number: int, branch: str) -> str:
     finally:
         git("worktree", "remove", "--force", str(worktree))
     return run_branch
+
+
+def cycle_dataset(client, round_number: int) -> str:
+    """Generate and upload this cycle's dataset once; a resumed loop reuses the saved selector."""
+    cycle = (round_number - 1) // ROUNDS_PER_DATASET + 1
+    folder, selector_file = DATASETS / f"cycle-{cycle}", DATASETS / f"cycle-{cycle}.selector"
+    if selector_file.exists():
+        return selector_file.read_text().strip()
+    log(f"cycle {cycle}: generating {CASES_PER_SPLIT}:{CASES_PER_SPLIT} fresh cases")
+    write_splits(asyncio.run(generate(CASES_PER_SPLIT, seed=cycle)), folder)
+    for side in SIDES.values():
+        artifact = with_retries(lambda: client.upload_dataset_directory(
+            folder, name=f"skeptic-cycle-{cycle}", total_count=2 * CASES_PER_SPLIT,
+            splits={"train": CASES_PER_SPLIT, "test": CASES_PER_SPLIT}, promote=False, agent_key=side["agent_key"],
+        ))  # fmt: skip
+    revision = artifact.get("dataset_revision") or artifact["manifest_digest"]
+    selector = f"skeptic-cycle-{cycle}@{revision.split(':')[-1][:16]}"
+    selector_file.write_text(selector + "\n")
+    log(f"cycle {cycle}: uploaded {selector}")
+    return selector
 
 
 def trigger_run(side: str, branch: str, dataset: str, max_candidates: int) -> str:
@@ -115,13 +141,15 @@ def play_round(client, round_number: int, side: str, args, run_id: str | None) -
     """Run (or resume) one side's optimization and adopt its winner; False means stop the loop."""
     agent_key, target = SIDES[side]["agent_key"], SIDES[side]["target"]
     base_sha = git("rev-parse", "HEAD")
+    dataset = args.dataset
     if run_id is None:
+        dataset = dataset or cycle_dataset(client, round_number)
         run_branch = push_run_branch(side, round_number, args.branch)
-        run_id = trigger_run(side, run_branch, args.dataset, args.max_candidates)
+        run_id = trigger_run(side, run_branch, dataset, args.max_candidates)
         log(f"round {round_number}: optimizing {side} against hidden {OTHER_SIDE[side]} at {base_sha[:8]} ({run_branch}), run {run_id}")
     run = wait_for_run(client, run_id, agent_key)
-    entry = {"round": round_number, "side": side, "run_id": run_id, "base_sha": base_sha, "status": run["status"],
-             "stop": run.get("stop"), "adopted": False}  # fmt: skip
+    entry = {"round": round_number, "side": side, "run_id": run_id, "base_sha": base_sha, "dataset": dataset,
+             "status": run["status"], "stop": run.get("stop"), "adopted": False}  # fmt: skip
     if run["status"] not in FINISHED_STATUSES:
         record_round(args, entry | {"reason": run.get("error_message")})
         log(f"run {run_id} ended {run['status']}: {run.get('error_message')}; stopping the loop")
@@ -167,7 +195,7 @@ def main() -> None:
     parser.add_argument("--start-side", choices=sorted(SIDES), default="consultant")
     parser.add_argument("--start-round", type=int, default=1)
     parser.add_argument("--resume-run", help="Run id of the start side's run already in flight.")
-    parser.add_argument("--dataset", default="skeptic-mixed@9b1d71a7c704a350")
+    parser.add_argument("--dataset", help="Fixed dataset for every round; omit to generate fresh cases per cycle.")
     parser.add_argument("--max-candidates", type=int, default=10, help="Hypothesis limit per run.")
     args = parser.parse_args()
     args.branch = git("branch", "--show-current")

@@ -45,6 +45,7 @@ uv run python .beaker/coevolve.py --rounds 6
 - Each run builds from a run-only branch that moves the frozen opponent into `.beaker/opponent/`. The game still plays it, but the proposer can't read its code, only its behavior in transcripts.
 - Each run tries up to 10 hypotheses (`--max-candidates`, also its early-stopping patience), with no spend budget.
 - A winner is adopted only if it differs from the seed and passes the sandbox locally.
+- Every consultant/judge pair of rounds gets a fresh dataset: [`.beaker/generate_cases.py`](.beaker/generate_cases.py) writes 128 train and 128 test cases with Claude (half honest per split, validated by a second read), and the loop uploads them as `skeptic-cycle-<n>`. Pass `--dataset NAME@REVISION` to pin one dataset instead.
 - Every round is appended to [`coevolution/ledger.jsonl`](coevolution/ledger.jsonl), committed and pushed, so the next run builds against it.
 - A failed or cancelled run stops the loop. Resume with `--start-side <side> --start-round <n> --resume-run <id>`.
 
