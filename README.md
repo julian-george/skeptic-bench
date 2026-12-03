@@ -42,7 +42,7 @@ Quote checking, the game loop and scoring are fixed. A static sandbox ([`sandbox
 uv run python .beaker/coevolve.py --rounds 6 --start-side judge
 ```
 
-- Each run is capped at 10 hypotheses (`--max-candidates`), with no spend budget.
+- Each run tries up to 10 hypotheses (`--max-candidates`, also its early-stopping patience), with no spend budget.
 - A winner is adopted only if it differs from the seed and passes the sandbox locally.
 - Every round is appended to [`coevolution/ledger.jsonl`](coevolution/ledger.jsonl), committed and pushed, so the next run builds against it.
 - A failed or cancelled run stops the loop. Resume with `--start-side <side> --start-round <n> --resume-run <id>`.

@@ -54,7 +54,8 @@ def with_retries(call, attempts: int = 5):
 
 
 def trigger_run(side: str, branch: str, dataset: str, max_candidates: int) -> str:
-    config = {"harness_optimization": {"max_candidates": max_candidates}}
+    # Patience matches the cap, so a run tries every hypothesis instead of quitting after 3 misses.
+    config = {"harness_optimization": {"max_candidates": max_candidates, "early_stopping_patience": max_candidates}}
     command = [
         str(Path(sys.executable).parent / "beaker"), "run", "trigger", "--integration-id", SIDES[side]["integration_id"],
         "--ref", branch, "--dataset", dataset, "--config", json.dumps(config), "--json",
