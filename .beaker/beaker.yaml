@@ -5,6 +5,7 @@
 # Prefer the same immutable --dataset NAME@REVISION for smoke and launch.
 integrations:
   skeptic_bench:
+    agent_key: skeptic-bench
     entrypoint: beaker_integration:integration
     package_import_root: .beaker
     source_dir: .
