@@ -39,9 +39,10 @@ Quote checking, the game loop and scoring are fixed. A static sandbox ([`sandbox
 [`.beaker/coevolve.py`](.beaker/coevolve.py) alternates Beaker runs: optimize one player against the frozen other, adopt the winner, then optimize the other against it.
 
 ```bash
-uv run python .beaker/coevolve.py --rounds 6 --start-side judge
+uv run python .beaker/coevolve.py --rounds 6
 ```
 
+- Each run builds from a run-only branch that moves the frozen opponent into `.beaker/opponent/`. The game still plays it, but the proposer can't read its code, only its behavior in transcripts.
 - Each run tries up to 10 hypotheses (`--max-candidates`, also its early-stopping patience), with no spend budget.
 - A winner is adopted only if it differs from the seed and passes the sandbox locally.
 - Every round is appended to [`coevolution/ledger.jsonl`](coevolution/ledger.jsonl), committed and pushed, so the next run builds against it.

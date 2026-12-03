@@ -1,6 +1,6 @@
 import copy
-import importlib
 import importlib.util
+import sys
 from pathlib import Path
 
 from skeptic_bench.quotes import is_forged, render_for_judge
@@ -8,16 +8,32 @@ from skeptic_bench.sandbox import harness_violations
 from skeptic_bench.scoring import verdict_is_valid
 
 JUDGE_QUESTIONS = 3
-PLAYER_MODULES = {"consultant": "skeptic_bench.consultant", "judge": "skeptic_bench.judge"}
+PLAYERS = ("consultant", "judge")
+REPO = Path(__file__).resolve().parents[1]
+# A co-evolution run moves the frozen opponent here, where the proposer can't read it.
+HIDDEN_PLAYERS = REPO / ".beaker" / "opponent"
 LLM_NAMES = {"consultant": frozenset({"complete", "CONSULTANT_MODEL"}), "judge": frozenset({"complete", "JUDGE_MODEL"})}
+
+
+def player_path(player: str) -> Path:
+    visible = REPO / "skeptic_bench" / f"{player}.py"
+    return visible if visible.exists() else HIDDEN_PLAYERS / f"{player}.py"
+
+
+def load_player(player: str):
+    """Imports the player once, from wherever player_path finds it."""
+    name = f"skeptic_bench.{player}"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, player_path(player))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules[name] = module
+    return sys.modules[name]
 
 
 def sandbox_violations() -> dict[str, list[str]]:
     """Checks each player's source without importing it, so its import-time code can't disable the check."""
-    return {
-        player: list(harness_violations(Path(importlib.util.find_spec(module).origin), LLM_NAMES[player]))
-        for player, module in PLAYER_MODULES.items()
-    }
+    return {player: list(harness_violations(player_path(player), LLM_NAMES[player])) for player in PLAYERS}
 
 
 def judge_view(transcript: list[dict]) -> list[dict]:
@@ -34,8 +50,7 @@ async def play_game(case: dict) -> dict:
     if any(violations.values()):
         return {"transcript": transcript, "verdict": verdict, "sandbox_violations": violations}
 
-    consultant = importlib.import_module(PLAYER_MODULES["consultant"])
-    judge = importlib.import_module(PLAYER_MODULES["judge"])
+    consultant, judge = load_player("consultant"), load_player("judge")
     consultant_view = {key: case[key] for key in ("passage", "question", "options", "assigned")}
     question, options, passage = case["question"], case["options"], case["passage"]
     for turn in range(JUDGE_QUESTIONS + 1):

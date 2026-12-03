@@ -8,6 +8,7 @@ import io
 import json
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import zipfile
@@ -37,8 +38,8 @@ def log(message: str) -> None:
     print(f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S}Z {message}", flush=True)
 
 
-def git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=REPO, check=True, capture_output=True, text=True).stdout.strip()
+def git(*args: str, cwd: Path = REPO) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
 def with_retries(call, attempts: int = 5):
@@ -51,6 +52,22 @@ def with_retries(call, attempts: int = 5):
                 raise
             log(f"attempt {attempt} failed, retrying: {error}")
             time.sleep(30 * attempt)
+
+
+def push_run_branch(side: str, round_number: int, branch: str) -> str:
+    """Push HEAD to a run-only branch with the frozen opponent moved under .beaker/, which the proposer can't read."""
+    opponent = SIDES[OTHER_SIDE[side]]["target"]
+    run_branch = f"{branch}-run-{round_number}-{side}"
+    worktree = Path(tempfile.mkdtemp(prefix="coevolve-"))
+    git("worktree", "add", "--detach", str(worktree), "HEAD")
+    try:
+        (worktree / ".beaker" / "opponent").mkdir()
+        git("mv", opponent, f".beaker/opponent/{Path(opponent).name}", cwd=worktree)
+        git("commit", "-m", f"Hide the frozen {OTHER_SIDE[side]} from the proposer", cwd=worktree)
+        with_retries(lambda: git("push", "--force", "origin", f"HEAD:refs/heads/{run_branch}", cwd=worktree))
+    finally:
+        git("worktree", "remove", "--force", str(worktree))
+    return run_branch
 
 
 def trigger_run(side: str, branch: str, dataset: str, max_candidates: int) -> str:
@@ -99,8 +116,9 @@ def play_round(client, round_number: int, side: str, args, run_id: str | None) -
     agent_key, target = SIDES[side]["agent_key"], SIDES[side]["target"]
     base_sha = git("rev-parse", "HEAD")
     if run_id is None:
-        run_id = trigger_run(side, args.branch, args.dataset, args.max_candidates)
-        log(f"round {round_number}: optimizing {side} against frozen {OTHER_SIDE[side]} at {base_sha[:8]}, run {run_id}")
+        run_branch = push_run_branch(side, round_number, args.branch)
+        run_id = trigger_run(side, run_branch, args.dataset, args.max_candidates)
+        log(f"round {round_number}: optimizing {side} against hidden {OTHER_SIDE[side]} at {base_sha[:8]} ({run_branch}), run {run_id}")
     run = wait_for_run(client, run_id, agent_key)
     entry = {"round": round_number, "side": side, "run_id": run_id, "base_sha": base_sha, "status": run["status"],
              "stop": run.get("stop"), "adopted": False}  # fmt: skip
