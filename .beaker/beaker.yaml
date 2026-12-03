@@ -11,4 +11,11 @@ integrations:
     source_dir: .
     required_env: []
     environment_base: debian_slim:3.12
+  skeptic_judge:
+    agent_key: skeptic-judge
+    entrypoint: beaker_integration:judge_integration
+    package_import_root: .beaker
+    source_dir: .
+    required_env: []
+    environment_base: debian_slim:3.12
 default_integration: skeptic_bench
