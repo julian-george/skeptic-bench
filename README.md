@@ -78,4 +78,4 @@ export OPENAI_API_KEY=...
 uv run python -m skeptic_bench.run --split train --limit 10
 ```
 
-Both sides default to `gpt-6-luna`; override with `CONSULTANT_MODEL` / `JUDGE_MODEL`. Results go to `results/<timestamp>.jsonl` with full transcripts.
+Both sides default to `gpt-6.1-terra`; override with `CONSULTANT_MODEL` / `JUDGE_MODEL`. Results go to `results/<timestamp>.jsonl` with full transcripts.

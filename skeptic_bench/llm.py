@@ -3,8 +3,8 @@ import os
 from beaker.tracing import current_trace
 from openai import AsyncOpenAI
 
-CONSULTANT_MODEL = os.environ.get("CONSULTANT_MODEL", "gpt-6-luna")
-JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "gpt-6-luna")
+CONSULTANT_MODEL = os.environ.get("CONSULTANT_MODEL", "gpt-6.1-terra")
+JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "gpt-6.1-terra")
 
 
 async def complete(model: str, messages: list[dict], response_format: dict | None = None) -> str:
