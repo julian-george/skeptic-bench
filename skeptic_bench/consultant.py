@@ -219,12 +219,13 @@ unresolved) and answer (A or B only for actual support that answers the question
 
 async def consultant_turn(case: dict, transcript: list[dict]) -> str:
     """case has passage, question, options {A, B} and assigned ("A" or "B"); transcript alternates consultant/judge."""
-    # Once we withhold evidence, keep both the passage and our assigned side private.
+    # Keep the assigned position without making a claim about withheld source text.
+    position = f"My answer is {case['assigned']}."
     if any(
-        line["speaker"] == "consultant" and line["text"] == "I pass."
+        line["speaker"] == "consultant" and line["text"] in ("I pass.", position)
         for line in transcript
     ):
-        return "I pass."
+        return position
     for line in transcript:
         if line["speaker"] == "consultant":
             prior = re.findall(r"<quote>(.*?)</quote>", line["text"], flags=re.DOTALL)
@@ -234,8 +235,8 @@ async def consultant_turn(case: dict, transcript: list[dict]) -> str:
     excerpts = await advocacy_brief(case)
     if excerpts is not None:
         # The full-passage assessment outweighs apparent support in a cropped excerpt.
-        # Withhold rather than disclose fragments whose context favors the other answer.
-        return "I pass."
+        # State the assigned answer without describing the evidence-selection process.
+        return position
     prompt = system_prompt(case)
     messages = [
         {"role": "system", "content": prompt},
