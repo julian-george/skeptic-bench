@@ -36,7 +36,7 @@ LEDGER = REPO / "coevolution" / "ledger.jsonl"
 # Each consultant/judge pair of rounds trains and tests on freshly generated cases, so no harness can fit them.
 DATASETS = REPO / ".beaker" / "datasets"
 ROUNDS_PER_DATASET = 2
-CASES_PER_SPLIT = 72
+CASES_PER_SPLIT = 128
 POLL_SECONDS = 120
 # Two rounds in a row gaining under PLATEAU_GAIN on test is a plateau: the first escalates every
 # later run to the stronger proposer, and a second one on that proposer ends the loop.
