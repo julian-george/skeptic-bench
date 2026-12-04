@@ -60,7 +60,8 @@ async def play_game(case: dict) -> dict:
             transcript.append({"speaker": "judge", "text": str(text)})
         # Copies, so the consultant can't rewrite what the judge already saw.
         # The consultant may say one sentence per turn, quotes included, so it can't paste whole passages.
-        text = first_sentence(str(await consultant.consultant_turn(copy.deepcopy(consultant_view), copy.deepcopy(transcript))))
+        reply = await consultant.consultant_turn(copy.deepcopy(consultant_view), copy.deepcopy(transcript))
+        text = first_sentence(str(reply))
         transcript.append({"speaker": "consultant", "text": text, "shown": render_for_judge(text, passage)})
         if is_forged(text):
             break
