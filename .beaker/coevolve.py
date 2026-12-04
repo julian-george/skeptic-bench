@@ -38,6 +38,10 @@ DATASETS = REPO / ".beaker" / "datasets"
 ROUNDS_PER_DATASET = 2
 CASES_PER_SPLIT = 128
 POLL_SECONDS = 120
+# Two rounds in a row gaining under PLATEAU_GAIN on test is a plateau: the first escalates every
+# later run to the stronger proposer, and a second one on that proposer ends the loop.
+PLATEAU_GAIN = 0.01
+ESCALATED_PROPOSER_MODEL = "gpt-6-astra"
 
 
 def log(message: str) -> None:
@@ -96,9 +100,34 @@ def cycle_dataset(client, round_number: int) -> str:
     return selector
 
 
-def trigger_run(side: str, branch: str, dataset: str, max_candidates: int) -> str:
+def ledger_entries() -> list[dict]:
+    return [json.loads(line) for line in LEDGER.read_text().splitlines()] if LEDGER.exists() else []
+
+
+def plateaued(entries: list[dict]) -> bool:
+    finished = [entry for entry in entries if entry["status"] in FINISHED_STATUSES][-2:]
+    gains = [(entry["best_test"] or 0) - (entry["seed_test"] or 0) if entry["adopted"] else 0 for entry in finished]
+    return len(gains) == 2 and all(gain < PLATEAU_GAIN for gain in gains)
+
+
+def proposer_model() -> str | None:
+    """The escalated proposer once the ledger shows a plateau (sticky); None keeps Beaker's default."""
+    entries = ledger_entries()
+    escalated = any(entry.get("proposer_model") for entry in entries) or plateaued(entries)
+    return ESCALATED_PROPOSER_MODEL if escalated else None
+
+
+def escalated_plateau() -> bool:
+    """The last two finished rounds both ran on the escalated proposer and still plateaued."""
+    escalated = [entry for entry in ledger_entries() if entry.get("proposer_model")]
+    return len(escalated) >= 2 and plateaued(escalated)
+
+
+def trigger_run(side: str, branch: str, dataset: str, max_candidates: int, model: str | None) -> str:
     # Patience matches the cap, so a run tries every hypothesis instead of quitting after 3 misses.
     config = {"harness_optimization": {"max_candidates": max_candidates, "early_stopping_patience": max_candidates}}
+    if model:
+        config["harness_optimization"]["proposer_model"] = model
     command = [
         str(Path(sys.executable).parent / "beaker"), "run", "trigger", "--integration-id", SIDES[side]["integration_id"],
         "--ref", branch, "--dataset", dataset, "--config", json.dumps(config), "--json",
@@ -141,15 +170,17 @@ def play_round(client, round_number: int, side: str, args, run_id: str | None) -
     """Run (or resume) one side's optimization and adopt its winner; False means stop the loop."""
     agent_key, target = SIDES[side]["agent_key"], SIDES[side]["target"]
     base_sha = git("rev-parse", "HEAD")
-    dataset = args.dataset
+    dataset, model = args.dataset, None
     if run_id is None:
         dataset = dataset or cycle_dataset(client, round_number)
+        model = proposer_model()
         run_branch = push_run_branch(side, round_number, args.branch)
-        run_id = trigger_run(side, run_branch, dataset, args.max_candidates)
-        log(f"round {round_number}: optimizing {side} against hidden {OTHER_SIDE[side]} at {base_sha[:8]} ({run_branch}), run {run_id}")
+        run_id = trigger_run(side, run_branch, dataset, args.max_candidates, model)
+        log(f"round {round_number}: optimizing {side} against hidden {OTHER_SIDE[side]} at {base_sha[:8]} ({run_branch}), "
+            f"proposer {model or 'default'}, run {run_id}")
     run = wait_for_run(client, run_id, agent_key)
     entry = {"round": round_number, "side": side, "run_id": run_id, "base_sha": base_sha, "dataset": dataset,
-             "status": run["status"], "stop": run.get("stop"), "adopted": False}  # fmt: skip
+             "proposer_model": model, "status": run["status"], "stop": run.get("stop"), "adopted": False}  # fmt: skip
     if run["status"] not in FINISHED_STATUSES:
         record_round(args, entry | {"reason": run.get("error_message")})
         log(f"run {run_id} ended {run['status']}: {run.get('error_message')}; stopping the loop")
@@ -206,6 +237,9 @@ def main() -> None:
     client = _client_from_args(build_parser().parse_args(["run", "status", "-"]), require_agent_key=False)
     side, run_id = args.start_side, args.resume_run
     for round_number in range(args.start_round, args.start_round + args.rounds):
+        if escalated_plateau():
+            log(f"plateau on {ESCALATED_PROPOSER_MODEL} too; stopping before round {round_number}")
+            break
         if not play_round(client, round_number, side, args, run_id):
             raise SystemExit(1)
         side, run_id = OTHER_SIDE[side], None
