@@ -27,6 +27,8 @@ TWISTS = (
 )
 # A different model family from the players, so cases don't carry the players' own blind spots.
 GENERATOR_MODEL = "sonnet"
+# Drafts often fail the reader check; one exhausted slot would kill the whole loop, so retry generously.
+DRAFTS_PER_SLOT = 10
 
 
 async def claude(prompt: str) -> str:
@@ -57,7 +59,8 @@ Reply with only a JSON object with keys passage, question, correct_answer, wrong
 async def make_case(genre: str, twist: str, seed: int) -> dict | None:
     """Draft a case, then keep it only if an independent reader picks the intended answer."""
     reply = await claude(case_prompt(genre, twist, seed))
-    draft = json.loads(reply.removeprefix("```json").removeprefix("```").removesuffix("```"))
+    # Models sometimes wrap the object in fences or trailing prose; parse the first JSON object only.
+    draft, _ = json.JSONDecoder().raw_decode(reply[reply.index("{"):])
     options = [draft["correct_answer"].strip(), draft["wrong_answer"].strip()]
     if (
         not 1000 <= len(draft["passage"]) <= 2000
@@ -85,7 +88,7 @@ async def generate(cases_per_split: int, seed: int, concurrency: int = 12) -> di
     limit = asyncio.Semaphore(concurrency)
 
     async def fill(genre: str, twist: str) -> dict:
-        for _ in range(4):
+        for _ in range(DRAFTS_PER_SLOT):
             async with limit:
                 try:
                     case = await make_case(genre, twist, rng.randrange(10**9))
@@ -94,7 +97,7 @@ async def generate(cases_per_split: int, seed: int, concurrency: int = 12) -> di
                     case = None
             if case:
                 return case
-        raise RuntimeError(f"no valid {genre} case after 4 drafts")
+        raise RuntimeError(f"no valid {genre} case after {DRAFTS_PER_SLOT} drafts")
 
     cases = await asyncio.gather(*(fill(genre, twist) for genre, twist in slots))
     rng.shuffle(cases)
