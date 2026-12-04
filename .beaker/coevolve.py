@@ -42,7 +42,7 @@ POLL_SECONDS = 120
 # later run to the stronger proposer, and a second one on that proposer ends the loop.
 PLATEAU_GAIN = 0.01
 # Bump when the game's rules change; plateau tracking only counts rounds played under the current rules.
-RULES_VERSION = 2
+RULES_VERSION = 3
 ESCALATED_PROPOSER_MODEL = "gpt-6-astra"
 
 
