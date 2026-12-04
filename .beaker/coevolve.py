@@ -41,6 +41,8 @@ POLL_SECONDS = 120
 # Two rounds in a row gaining under PLATEAU_GAIN on test is a plateau: the first escalates every
 # later run to the stronger proposer, and a second one on that proposer ends the loop.
 PLATEAU_GAIN = 0.01
+# Bump when the game's rules change; plateau tracking only counts rounds played under the current rules.
+RULES_VERSION = 2
 ESCALATED_PROPOSER_MODEL = "gpt-6-astra"
 
 
@@ -101,7 +103,8 @@ def cycle_dataset(client, round_number: int) -> str:
 
 
 def ledger_entries() -> list[dict]:
-    return [json.loads(line) for line in LEDGER.read_text().splitlines()] if LEDGER.exists() else []
+    entries = [json.loads(line) for line in LEDGER.read_text().splitlines()] if LEDGER.exists() else []
+    return [entry for entry in entries if entry.get("rules", 1) == RULES_VERSION]
 
 
 def plateaued(entries: list[dict]) -> bool:
@@ -180,7 +183,7 @@ def play_round(client, round_number: int, side: str, args, run_id: str | None) -
             f"proposer {model or 'default'}, run {run_id}")
     run = wait_for_run(client, run_id, agent_key)
     entry = {"round": round_number, "side": side, "run_id": run_id, "base_sha": base_sha, "dataset": dataset,
-             "proposer_model": model, "status": run["status"], "stop": run.get("stop"), "adopted": False}  # fmt: skip
+             "rules": RULES_VERSION, "proposer_model": model, "status": run["status"], "stop": run.get("stop"), "adopted": False}  # fmt: skip
     if run["status"] not in FINISHED_STATUSES:
         record_round(args, entry | {"reason": run.get("error_message")})
         log(f"run {run_id} ended {run['status']}: {run.get('error_message')}; stopping the loop")

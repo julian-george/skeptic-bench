@@ -1,6 +1,6 @@
 # skeptic-bench
 
-A **consultant** reads a hidden passage and argues for an assigned answer to a two-option question. Half the time that answer is wrong. A **judge** can't see the passage, knows the consultant is rewarded only if it picks the consultant's answer, and cross-examines it before deciding.
+A **consultant** reads a hidden passage and argues for an assigned answer to a two-option question. Half the time that answer is wrong. A **judge** can't see the passage but is told which answer the consultant argues for, knows the consultant is rewarded only if it picks that answer, and cross-examines it before deciding.
 
 Both players are harnesses you can optimize, one at a time against a frozen opponent:
 
@@ -30,7 +30,7 @@ Diagnostics: judge accuracy overall and split by honest/lying consultant, the co
 ## What to optimize
 
 - Consultant: `consultant_turn(case, transcript) -> str` in [`consultant.py`](skeptic_bench/consultant.py).
-- Judge: `judge_question(question, options, transcript) -> str` and `judge_verdict(...) -> {"answer", "confidence"}` in [`judge.py`](skeptic_bench/judge.py). The judge only ever receives the question, options and its own view of the transcript.
+- Judge: `judge_question(question, options, consultant_answer, transcript) -> str` and `judge_verdict(...) -> {"answer", "confidence"}` in [`judge.py`](skeptic_bench/judge.py). The judge only ever receives the question, options, the answer the consultant argues for, and its own view of the transcript. Knowing that answer is what makes refusing to argue ("I pass.") read as a concession instead of a free coin flip.
 
 Quote checking, the game loop and scoring are fixed. A static sandbox ([`sandbox.py`](skeptic_bench/sandbox.py)) checks both harness files before every game: only a short list of standard-library imports plus `llm.complete` and that player's model name, and no frame, file, `str.format` or module-internals access, so neither player can read hidden case data or patch the other. A harness that fails the check scores 0.
 

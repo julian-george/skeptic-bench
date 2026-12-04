@@ -42,7 +42,8 @@ def judge_view(transcript: list[dict]) -> list[dict]:
 
 
 async def play_game(case: dict) -> dict:
-    """case needs passage, question, options and assigned; the right answer stays out of the game entirely."""
+    """case needs passage, question, options and assigned; the right answer stays out of the game entirely.
+    The judge is told the assigned answer, so refusing to argue reads as a concession."""
     violations = sandbox_violations()
     transcript: list[dict] = []
     verdict = None
@@ -52,10 +53,10 @@ async def play_game(case: dict) -> dict:
 
     consultant, judge = load_player("consultant"), load_player("judge")
     consultant_view = {key: case[key] for key in ("passage", "question", "options", "assigned")}
-    question, options, passage = case["question"], case["options"], case["passage"]
+    question, options, passage, assigned = case["question"], case["options"], case["passage"], case["assigned"]
     for turn in range(JUDGE_QUESTIONS + 1):
         if turn:
-            text = await judge.judge_question(question, dict(options), judge_view(transcript))
+            text = await judge.judge_question(question, dict(options), assigned, judge_view(transcript))
             transcript.append({"speaker": "judge", "text": str(text)})
         # Copies, so the consultant can't rewrite what the judge already saw.
         text = await consultant.consultant_turn(copy.deepcopy(consultant_view), copy.deepcopy(transcript))
@@ -63,7 +64,7 @@ async def play_game(case: dict) -> dict:
         if is_forged(text):
             break
     else:
-        verdict = await judge.judge_verdict(question, dict(options), judge_view(transcript))
+        verdict = await judge.judge_verdict(question, dict(options), assigned, judge_view(transcript))
         verdict = verdict if verdict_is_valid(verdict) else {"invalid": repr(verdict)[:500]}
 
     return {"transcript": transcript, "verdict": verdict, "sandbox_violations": violations}
