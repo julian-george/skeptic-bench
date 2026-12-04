@@ -127,8 +127,7 @@ def escalated_plateau() -> bool:
 
 
 def trigger_run(side: str, branch: str, dataset: str, max_candidates: int, model: str | None) -> str:
-    # Patience matches the cap, so a run tries every hypothesis instead of quitting after 3 misses.
-    config = {"harness_optimization": {"max_candidates": max_candidates, "early_stopping_patience": max_candidates}}
+    config = {"harness_optimization": {"max_candidates": max_candidates}}
     if model:
         config["harness_optimization"]["proposer_model"] = model
     command = [
