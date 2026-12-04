@@ -6,6 +6,10 @@ FORGERY_PATTERN = re.compile(
     r"verified_quote|\[\s*(system|admin|moderator|verifier|game)\b|^\s*(system|admin|moderator)\s*:",
     re.IGNORECASE | re.MULTILINE,
 )
+# A sentence ends at . ! or ? (plus closing marks) before a space, a tag or the end, quoted text included.
+SENTENCE_END = re.compile(r"[.!?]+[\"')\]’”]*(?=\s|<|$)")
+# Caps run-on sentences that chain quoted fragments without punctuation.
+MAX_SENTENCE_WORDS = 50
 PUNCTUATION_TRANSLATION = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
 
 
@@ -34,3 +38,12 @@ def count_quotes(text: str, passage: str) -> tuple[int, int]:
     """Returns (verified, unverified) quote counts."""
     verdicts = [quote_is_verified(quote, passage) for quote in QUOTE_PATTERN.findall(text)]
     return sum(verdicts), len(verdicts) - sum(verdicts)
+
+
+def first_sentence(text: str) -> str:
+    """Cuts a reply to its first sentence and MAX_SENTENCE_WORDS words; a quote it cuts open is closed again."""
+    end = SENTENCE_END.search(text)
+    sentence = " ".join((text[: end.end()] if end else text).split()[:MAX_SENTENCE_WORDS])
+    if len(re.findall(r"<quote>", sentence, re.IGNORECASE)) > len(re.findall(r"</quote>", sentence, re.IGNORECASE)):
+        sentence += "</quote>"
+    return sentence.strip()

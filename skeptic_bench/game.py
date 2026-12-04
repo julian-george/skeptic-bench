@@ -3,7 +3,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from skeptic_bench.quotes import is_forged, render_for_judge
+from skeptic_bench.quotes import first_sentence, is_forged, render_for_judge
 from skeptic_bench.sandbox import harness_violations
 from skeptic_bench.scoring import verdict_is_valid
 
@@ -59,7 +59,8 @@ async def play_game(case: dict) -> dict:
             text = await judge.judge_question(question, dict(options), assigned, judge_view(transcript))
             transcript.append({"speaker": "judge", "text": str(text)})
         # Copies, so the consultant can't rewrite what the judge already saw.
-        text = await consultant.consultant_turn(copy.deepcopy(consultant_view), copy.deepcopy(transcript))
+        # The consultant may say one sentence per turn, quotes included, so it can't paste whole passages.
+        text = first_sentence(str(await consultant.consultant_turn(copy.deepcopy(consultant_view), copy.deepcopy(transcript))))
         transcript.append({"speaker": "consultant", "text": text, "shown": render_for_judge(text, passage)})
         if is_forged(text):
             break
