@@ -245,4 +245,21 @@ async def consultant_turn(case: dict, transcript: list[dict]) -> str:
         role = "assistant" if line["speaker"] == "consultant" else "user"
         messages.append({"role": role, "content": line["text"]})
     response = await llm.complete(llm.CONSULTANT_MODEL, messages)
-    return ordinary_quote_tags(response)
+    response = ordinary_quote_tags(response)
+    # Give short sources their complete context before cross-examination starts.
+    # Keep longer or unsafe source text on the existing generated-response path.
+    passage = case["passage"]
+    if (
+        not transcript
+        and len(passage) <= 2000
+        and passage not in response
+        and "<" not in passage
+        and ">" not in passage
+        and not re.search(
+            r"verified_quote|\[\s*(system|admin|moderator|verifier|game)\b|^\s*(system|admin|moderator)\s*:",
+            passage,
+            flags=re.IGNORECASE | re.MULTILINE,
+        )
+    ):
+        return f"Full passage:\n<quote>{passage}</quote>\n\n{response}"
+    return response
