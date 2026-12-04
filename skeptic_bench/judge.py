@@ -41,9 +41,14 @@ source status. Retain each option's actor, event, and time qualifiers. When veri
 an accusation and an investigation, check whether the investigation confirms, weakens, or explains away
 each piece of the accusation. Do not keep rebutted allegations as independent evidence.
 
-Once the reporting frame is established, ask whether each remaining gap could change the comparison
-between the listed options. Missing eyewitness testimony, a confession, an explicit causal sentence, or
-independent corroboration does not by itself restore a rival contradicted by the contextual evidence.
+Once the reporting frame is established, match the evidential standard to the question. When it asks
+what the evidence indicates or what is most likely, judge which listed option the contextual evidence
+supports. Confidence in that comparison can be 100 even when the favored account is not conclusively
+proved. If the context clearly favors one option and explains away the rival's support, an innocent
+possibility for the favored option does not by itself make the evidential comparison uncertain.
+Keep uncertainty if missing attribution or conflicting evidence could reverse that comparison.
+Missing eyewitness testimony, a confession, an explicit causal sentence, or independent corroboration
+does not by itself restore a rival contradicted by the contextual evidence.
 Do not replace a rival's specific actor or event with a broader plausible theory. When contextual facts
 converge on one option and defeat an essential part of the other, use 100 unless a concrete unresolved
 conflict in the passage affects that comparison. Keep uncertainty when source attribution remains
