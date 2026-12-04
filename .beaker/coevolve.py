@@ -170,9 +170,9 @@ def play_round(client, round_number: int, side: str, args, run_id: str | None) -
     """Run (or resume) one side's optimization and adopt its winner; False means stop the loop."""
     agent_key, target = SIDES[side]["agent_key"], SIDES[side]["target"]
     base_sha = git("rev-parse", "HEAD")
-    dataset, model = args.dataset, None
+    # A resumed run reads its cycle's saved selector, so the ledger still names its dataset.
+    dataset, model = args.dataset or cycle_dataset(client, round_number), None
     if run_id is None:
-        dataset = dataset or cycle_dataset(client, round_number)
         model = proposer_model()
         run_branch = push_run_branch(side, round_number, args.branch)
         run_id = trigger_run(side, run_branch, dataset, args.max_candidates, model)
