@@ -101,6 +101,16 @@ why (at most 200 characters explaining which missing link this span supplies).
 comparison = at most 400 characters explaining the inference from those premises to the original
 question and why the strongest competing account is weaker, or which conflict genuinely remains.
 
+Also return delivery_excerpts: up to three exact source spans for the NEXT public reply, at most
+45 words TOTAL. These spans will be quoted directly, without another writer or your private reasoning.
+Choose the material source context still missing from the judge's verified quotations: a premise
+explaining a conflicting record, identifying its subject or status, or distinguishing the alternatives.
+Do not spend this budget repeating the anchor while leaving the disputed factual link in a paraphrase.
+Keep each span intelligible with its subject, attribution and any condition that changes its meaning.
+Use short contiguous clauses without sentence-ending punctuation or dotted abbreviations; do not
+rewrite source words. If the relevant source facts are already quoted, or no useful missing source
+context exists, return an empty delivery_excerpts list so the writer can explain the inference or limit.
+
 Review what the judge has already seen. Find the most informative missing link before repeating an
 anchor: identity, attribution, chronology, causal mechanism, scope, or the reason a conflicting record
 is misleading. Follow references into the surrounding source until the subject and event are clear.
@@ -128,7 +138,7 @@ If best_answer is the other answer, keep the original excerpts contract and omit
     if not isinstance(plan, dict) or plan.get("best_answer") not in ("A", "B"):
         return None, ""
     if plan["best_answer"] == case["assigned"]:
-        return None, proof_brief(case, plan) if transcript else ""
+        return None, proof_brief(case, plan, transcript) if transcript else ""
     selected = plan.get("excerpts")
     if not isinstance(selected, list):
         return None, ""
@@ -147,8 +157,25 @@ If best_answer is the other answer, keep the original excerpts contract and omit
     return excerpts, ""
 
 
-def proof_brief(case: dict, plan: dict) -> str:
-    """Carry checked source premises and labeled reasoning into the visible reply."""
+def proof_brief(case: dict, plan: dict, transcript: list[dict] | None = None) -> str:
+    """Deliver a compact checked source selection, or retain the private plan."""
+    delivery = plan.get("delivery_excerpts")
+    if isinstance(delivery, list) and 1 <= len(delivery) <= 3:
+        excerpts = [text.strip().removesuffix(".") for text in delivery if isinstance(text, str)]
+        prior_quotes = [
+            " ".join(quoted.split())
+            for turn in transcript or [] if turn["speaker"] == "consultant"
+            for quoted in re.findall(r"<quote>(.*?)</quote>", turn["text"], flags=re.DOTALL | re.IGNORECASE)
+        ]
+        if (
+            len(excerpts) == len(delivery)
+            and len(set(excerpts)) == len(excerpts)
+            and evidence_packet(case, excerpts) is not None
+            and sum(len(text.split()) for text in excerpts) <= 45
+            and not any(re.search(r"[.!?]+[\"')\]’”]*(?=\s|$)", text) for text in excerpts)
+            and any(not any(" ".join(text.split()) in prior for prior in prior_quotes) for text in excerpts)
+        ):
+            return "; ".join(f"<quote>{text}</quote>" for text in excerpts)
     proposed = plan.get("proof")
     if not isinstance(proposed, list):
         return ""
@@ -679,6 +706,8 @@ async def consultant_turn(case: dict, transcript: list[dict]) -> str:
             enriched = await enrich_opening(case, opening)
             return evidence_packet(case, enriched) or packet
         return position
+    if preparation.startswith("<quote>"):
+        return preparation
     prompt = system_prompt(case, followup=bool(transcript))
     if preparation:
         prompt += """
