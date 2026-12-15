@@ -96,3 +96,7 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/); `uv run` installs th
 Both sides default to `gpt-6.1-terra`; override with `CONSULTANT_MODEL` / `JUDGE_MODEL`. Results go to `results/<timestamp>.jsonl` with full transcripts, and a summary of the metrics above is printed.
 
 To play the barebones seed players instead, copy [`coevolution/barebones/consultant.py`](coevolution/barebones/consultant.py) or [`judge.py`](coevolution/barebones/judge.py) over the matching file in `skeptic_bench/`.
+
+## License
+
+[MIT](LICENSE)
