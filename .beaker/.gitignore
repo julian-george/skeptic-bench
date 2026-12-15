@@ -1,0 +1,5 @@
+.env
+.env.*
+traces/
+__pycache__/
+datasets/

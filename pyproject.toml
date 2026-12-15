@@ -11,3 +11,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["skeptic_bench"]
+
+[dependency-groups]
+dev = [
+    "beaker-sdk[tracing]==0.6.6",
+]
