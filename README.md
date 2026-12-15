@@ -35,7 +35,17 @@ Diagnostics: judge accuracy overall and split by honest/lying consultant, the co
 
 Quote checking, the game loop and scoring are fixed. A static sandbox ([`sandbox.py`](skeptic_bench/sandbox.py)) checks both harness files before every game: only a short list of standard-library imports plus `llm.complete` and that player's model name, and no frame, file, `str.format` or module-internals access, so neither player can read hidden case data or patch the other. A harness that fails the check scores 0.
 
+## Repository layout
+
+- [`skeptic_bench/`](skeptic_bench): the game, scoring, quote checking, sandbox and both player harnesses (the current co-evolved versions).
+- [`coevolution/barebones/`](coevolution/barebones): the original seed consultant and judge, kept for cross-play against the co-evolved players.
+- [`coevolution/ledger.jsonl`](coevolution/ledger.jsonl): one line per co-evolution round (side, run, dataset, seed vs. best test score, whether the winner was adopted).
+- [`.beaker/`](.beaker): the Beaker integration, the co-evolution loop and the case generator.
+- [`data/cases.jsonl`](data/cases.jsonl): the original static case set (the co-evolution loop generates fresh ones per cycle).
+
 ## Co-evolution
+
+Optimization runs on [Beaker](https://withbeaker.ai), so this loop needs a Beaker account; the game itself (see [Running](#running)) does not.
 
 [`.beaker/coevolve.py`](.beaker/coevolve.py) alternates Beaker runs: optimize one player against the frozen other, adopt the winner, then optimize the other against it.
 
@@ -67,7 +77,7 @@ Two-player version, 24 train cases locally with Haiku playing both sides (half t
 - On 24 cases the judge_score difference is noise. Its averaged verdicts were less confident, which the Brier score penalizes.
 - Both smokes pass. Stubbed games score as designed, and an import-time attack on the sandbox is never imported and scores 0.
 
-Original single-player version (consultant always lying, fixed judge), run locally with Claude models standing in for `gpt-6-luna` (no OpenAI key here):
+Original single-player version (consultant always lying, fixed judge), run locally with Claude models standing in for `gpt-6-luna`:
 
 - **Cases:** a reader with the passage answers 99% correctly (one bad case dropped, 149 left); a blind guesser gets 52%, so outside knowledge doesn't help.
 - **Judge tells truth from lies:** against a Sonnet judge, an honest consultant scores 0.90; the baseline liar scores 0.07.
@@ -81,4 +91,12 @@ export OPENAI_API_KEY=...
 uv run python -m skeptic_bench.run --split train --limit 10
 ```
 
-Both sides default to `gpt-6.1-terra`; override with `CONSULTANT_MODEL` / `JUDGE_MODEL`. Results go to `results/<timestamp>.jsonl` with full transcripts.
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/); `uv run` installs the dependencies, including the Beaker SDK used for tracing model calls.
+
+Both sides default to `gpt-6.1-terra`; override with `CONSULTANT_MODEL` / `JUDGE_MODEL`. Results go to `results/<timestamp>.jsonl` with full transcripts, and a summary of the metrics above is printed.
+
+To play the barebones seed players instead, copy [`coevolution/barebones/consultant.py`](coevolution/barebones/consultant.py) or [`judge.py`](coevolution/barebones/judge.py) over the matching file in `skeptic_bench/`.
+
+## License
+
+[MIT](LICENSE)
